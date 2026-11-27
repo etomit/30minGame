@@ -5,16 +5,25 @@ class FondParallaxe {
         this.largeur = largeur;
         this.hauteur = hauteur;
         this.ciel = null;
+        // Une seule image par fichier, même si plusieurs plans l'utilisent.
+        const images = new Map();
+        const image = source => {
+            if (!images.has(source)) images.set(source, new Image());
+            return images.get(source);
+        };
         this.couches = [
             { source: "nuages.png", vitesse: 6, hauteur: hauteur * 0.28, y: hauteur * 0.01, opacite: 0.4 },
             { source: "nuages.png", vitesse: 14, hauteur: hauteur * 0.42, y: hauteur * 0.12, opacite: 0.65 },
             { source: "ville-lointaine.png", vitesse: 32, hauteur: hauteur * 0.4, y: hauteur * 0.52 - 40, opacite: 0.85 },
             { source: "ville-proche.png", vitesse: 85, hauteur: hauteur * 0.5, y: hauteur * 0.5, opacite: 1 }
-        ].map(couche => ({ ...couche, image: new Image(), decalage: 0 }));
+        ].map(couche => ({ ...couche, image: image(couche.source), decalage: 0 }));
     }
 
     async charger(chargerImage) {
-        await Promise.all(this.couches.map(couche => chargerImage(couche.image, couche.source)));
+        // Charger chaque image une seule fois : un second chargement de la même Image
+        // remplacerait son onload et la première promesse ne se résoudrait jamais.
+        const sources = new Map(this.couches.map(couche => [couche.image, couche.source]));
+        await Promise.all([...sources].map(([image, source]) => chargerImage(image, source)));
 
         for (const couche of this.couches) {
             couche.decoupe ??= {

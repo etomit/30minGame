@@ -49,8 +49,15 @@ const extensions = (window.extensionsJeu ?? []).map(creer => creer({
 function creerBullet() {
     bullets.push({
         x: canvas.width,
-        y: Math.random() * (canvas.height - HAUTEUR_BULLET)
+        y: Math.random() * (canvas.height - HAUTEUR_BULLET),
+        largeur: LARGEUR_BULLET,
+        hauteur: HAUTEUR_BULLET
     });
+}
+
+function ecrire(texte, police, x, y, largeurMax) {
+    ctx.font = police;
+    ctx.fillText(texte, x, y, largeurMax);
 }
 
 function dessiner() {
@@ -66,31 +73,27 @@ function dessiner() {
     );
 
     for (const bullet of bullets) {
-        ctx.drawImage(imageBalle, bullet.x, bullet.y, LARGEUR_BULLET, HAUTEUR_BULLET);
+        ctx.drawImage(imageBalle, bullet.x, bullet.y, bullet.largeur, bullet.hauteur);
     }
+
+    const centreX = canvas.width / 2;
+    const centreY = canvas.height / 2;
 
     ctx.fillStyle = "white";
-    ctx.font = "bold 24px monospace";
     ctx.textAlign = "left";
-    ctx.fillText("SCORE " + String(score).padStart(6, "0"), 20, 35);
+    ecrire("SCORE " + String(score).padStart(6, "0"), "bold 24px monospace", 20, 35);
 
+    ctx.textAlign = "center";
     if (perdu) {
-        ctx.font = "36px sans-serif";
-        ctx.textAlign = "center";
-        ctx.fillText("Perdu !", canvas.width / 2, canvas.height / 2);
-
+        ecrire("Perdu !", "36px sans-serif", centreX, centreY);
         if (messageDefaite) {
-            ctx.font = "24px sans-serif";
-            ctx.fillText(messageDefaite, canvas.width / 2, canvas.height / 2 + 40, canvas.width - 40);
+            ecrire(messageDefaite, "24px sans-serif", centreX, centreY + 40, canvas.width - 40);
         }
-    }
-    if (enPause && !perdu) {
+    } else if (enPause) {
         ctx.fillStyle = "rgba(0, 0, 0, 0.5)";
         ctx.fillRect(0, 0, canvas.width, canvas.height);
         ctx.fillStyle = "white";
-        ctx.font = "bold 36px monospace";
-        ctx.textAlign = "center";
-        ctx.fillText("PAUSE", canvas.width / 2, canvas.height / 2);
+        ecrire("PAUSE", "bold 36px monospace", centreX, centreY);
     }
 }
 
@@ -105,10 +108,6 @@ function rectanglesSeTouchent(a, b) {
         a.x + a.largeur > b.x &&
         a.y < b.y + b.hauteur &&
         a.y + a.hauteur > b.y;
-}
-
-function toucheAvion({ x, y, largeur = LARGEUR_BULLET, hauteur = HAUTEUR_BULLET }) {
-    return rectanglesSeTouchent(avion, { x, y, largeur, hauteur });
 }
 
 function projeterZone([x, y, largeur, hauteur], objet, decoupe) {
@@ -131,14 +130,17 @@ function mettreAJourBullets(delta) {
 
     for (const bullet of bullets) {
         bullet.x -= vitesse * delta;
+        if (rectanglesSeTouchent(avion, bullet)) perdu = true;
     }
-
-    perdu = bullets.some(toucheAvion);
     if (perdu) return;
 
-    const nombreAvant = bullets.length;
-    bullets = bullets.filter(bullet => bullet.x + LARGEUR_BULLET > 0);
-    score += (nombreAvant - bullets.length) * POINTS_PAR_BULLET;
+    // Retirer sur place les balles sorties de l'écran, sans recréer de tableau.
+    let restantes = 0;
+    for (const bullet of bullets) {
+        if (bullet.x + bullet.largeur > 0) bullets[restantes++] = bullet;
+    }
+    score += (bullets.length - restantes) * POINTS_PAR_BULLET;
+    bullets.length = restantes;
 }
 
 function animer(instant) {
@@ -227,7 +229,11 @@ function gererTouche(event) {
     if (!perdu && !enPause) touches.add(event.key);
 }
 
-boutonRedemarrer.addEventListener("click", demarrer);
+boutonRedemarrer.addEventListener("click", function () {
+    // Sans cela, le bouton garde le focus et Espace relance la partie en plein vol.
+    boutonRedemarrer.blur();
+    demarrer();
+});
 document.addEventListener("keydown", gererTouche);
 document.addEventListener("keyup", event => touches.delete(event.key));
 
